@@ -111,7 +111,7 @@ Do not combine `format`/`f` with an output extension unless they name the same f
 | ------------------------- | ------------- | ----------------------------------------------------------------------------------------- |
 | `SIGNING_MODE`            | `development` | `development`, `optional`, or `required`                                                  |
 | `SIGNING_SECRET`          | unset         | HMAC secret required when signing is enforced                                             |
-| `ALLOWED_SOURCE_HOSTS`    | unset         | Comma-separated source host allowlist; subdomains are allowed                             |
+| `ALLOWED_SOURCE_HOSTS`    | unset         | Comma-separated source host allowlist; subdomains are allowed; `*` allows any public host |
 | `WATERMARK_URL`           | unset         | Static watermark image URL used by `wm` requests without `wmu`                            |
 | `ALLOWED_WATERMARK_HOSTS` | unset         | Comma-separated watermark host allowlist; falls back to `ALLOWED_SOURCE_HOSTS` when unset |
 | `CACHE_TTL_SECONDS`       | `31536000`    | `Cache-Control` max-age for successful transformed images                                 |
@@ -197,7 +197,7 @@ This project accepts imgproxy-style processing options only. Older comma-separat
 
 ## Security notes
 
-The Worker rejects source and watermark URLs with unsupported protocols, embedded credentials, localhost/private IPv4 ranges, selected unsafe IPv6 ranges, and hosts outside the configured allowlist. Watermark hosts use `ALLOWED_WATERMARK_HOSTS` when set, otherwise they fall back to `ALLOWED_SOURCE_HOSTS`. The Worker checks content type and size before image decoding and does not cache error responses by default.
+The Worker rejects source and watermark URLs with unsupported protocols, embedded credentials, localhost/private IPv4 ranges, selected unsafe IPv6 ranges, and hosts outside the configured allowlist. Use `*` in `ALLOWED_SOURCE_HOSTS` or `ALLOWED_WATERMARK_HOSTS` to allow any public host while still blocking unsafe local/private destinations. Watermark hosts use `ALLOWED_WATERMARK_HOSTS` when set, otherwise they fall back to `ALLOWED_SOURCE_HOSTS`. The Worker checks content type and size before image decoding and does not cache error responses by default.
 
 ## imgproxy compatibility
 

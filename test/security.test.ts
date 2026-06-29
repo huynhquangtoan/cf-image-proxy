@@ -54,4 +54,15 @@ describe("source URL security", () => {
       /allowlist/,
     );
   });
+
+  it("accepts wildcard host allowlists while still rejecting unsafe hosts", () => {
+    const wildcard = { ...config, allowedSourceHosts: ["*"] };
+
+    expect(() =>
+      validateSourceUrl(new URL("https://images.example/cat.jpg"), wildcard),
+    ).not.toThrow();
+    expect(() => validateSourceUrl(new URL("http://192.168.1.2/cat.jpg"), wildcard)).toThrow(
+      /host is not allowed/,
+    );
+  });
 });

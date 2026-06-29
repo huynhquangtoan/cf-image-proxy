@@ -46,7 +46,9 @@ function validateImageUrl(
 }
 
 function matchesAllowedHost(hostname: string, allowedHosts: string[]): boolean {
-  return allowedHosts.some((allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`));
+  return allowedHosts.some(
+    (allowed) => allowed === "*" || hostname === allowed || hostname.endsWith(`.${allowed}`),
+  );
 }
 
 function isUnsafeHostname(hostname: string): boolean {
