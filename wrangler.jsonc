@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cf-image-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
+  "vars": {
+    "SIGNING_MODE": "development",
+    "ALLOWED_SOURCE_HOSTS": "",
+    "CACHE_TTL_SECONDS": "31536000",
+    "MAX_INPUT_BYTES": "5242880",
+    "MAX_OUTPUT_WIDTH": "4096",
+    "MAX_OUTPUT_HEIGHT": "4096",
+    "MAX_REDIRECTS": "3",
+    "FETCH_TIMEOUT_MS": "5000",
+  },
+  "env": {
+    "preview": {
+      "name": "cf-image-proxy-preview",
+      "vars": {
+        "SIGNING_MODE": "development",
+        "ALLOWED_SOURCE_HOSTS": "",
+        "CACHE_TTL_SECONDS": "3600",
+        "MAX_INPUT_BYTES": "5242880",
+        "MAX_OUTPUT_WIDTH": "4096",
+        "MAX_OUTPUT_HEIGHT": "4096",
+        "MAX_REDIRECTS": "3",
+        "FETCH_TIMEOUT_MS": "5000",
+      },
+    },
+    "production": {
+      "name": "cf-image-proxy",
+      "vars": {
+        "SIGNING_MODE": "required",
+        "ALLOWED_SOURCE_HOSTS": "",
+        "CACHE_TTL_SECONDS": "31536000",
+        "MAX_INPUT_BYTES": "5242880",
+        "MAX_OUTPUT_WIDTH": "4096",
+        "MAX_OUTPUT_HEIGHT": "4096",
+        "MAX_REDIRECTS": "3",
+        "FETCH_TIMEOUT_MS": "5000",
+      },
+    },
+  },
+}
