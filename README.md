@@ -32,11 +32,18 @@ Option order and supported aliases do not affect signing or cache identity. Enco
 | Size          | `s`, `size`            | `size:<width>:<height>[:<enlarge>[:<extend>]]`; truthy `enlarge`/`extend` is rejected          |
 | Resize        | `rs`, `resize`         | `resize:<type>:<width>:<height>[:<enlarge>[:<extend>]]`; truthy `enlarge`/`extend` is rejected |
 | Resizing type | `rt`, `resizing_type`  | `fit`, `fill`, `force`, `auto`                                                                 |
+| Gravity       | `g`, `gravity`         | `ce`, `no`, `so`, `ea`, `we`, `noea`, `nowe`, `soea`, `sowe`; used by fill/crop resizing       |
+| DPR           | `dpr`                  | Decimal number from `0.1` to `4`; scales width/height before max output limit checks           |
 | Rotation      | `rot`, `rotate`        | `0`, `90`, `180`, `270`                                                                        |
-| Blur          | `bl`, `blur`           | Any present sigma value maps to the Worker blur filter                                         |
-| Sharpen       | `sh`, `sharpen`        | Any present sigma value maps to the Worker sharpen filter                                      |
+| Filter        | `filter`               | `none`, `grayscale`, `sepia`, `blur`, `sharpen`                                                |
+| Grayscale     | `gr`, `grayscale`      | Truthy values enable the grayscale filter; falsey values are ignored                           |
+| Sepia         | `sepia`                | Truthy values enable the sepia filter; falsey values are ignored                               |
+| Blur          | `bl`, `blur`           | Any truthy present sigma value maps to the Worker blur filter                                  |
+| Sharpen       | `sh`, `sharpen`        | Any truthy present sigma value maps to the Worker sharpen filter                               |
 | Format        | `f`, `format`, `ext`   | `png`, `jpg`/`jpeg`, `webp`; also accepted as URL extension                                    |
 | Quality       | `q`, `quality`         | Integer from 1 to 100 for `jpeg` and `webp`                                                    |
+| Cachebuster   | `cb`, `cachebuster`    | 1-128 URL-safe characters; affects signatures/cache keys without changing pixels               |
+| Expires       | `exp`, `expires`       | Positive Unix timestamp in seconds; expired requests are rejected before network fetches       |
 | Watermark     | `wm`, `watermark`      | `wm:<opacity>:<position>:<x_offset>:<y_offset>:<scale>`; defaults to `1:soea:10:10:0`          |
 | Watermark URL | `wmu`, `watermark_url` | UTF-8 base64url absolute image URL; omitted means use configured `WATERMARK_URL`               |
 
@@ -92,15 +99,15 @@ Example using a per-request watermark:
 
 Unsupported advanced watermark options such as text, shadow, rotation, alternate paths, and repeat/chessboard tiling are rejected with explicit errors instead of being ignored.
 
-Unsupported behavior-changing imgproxy options such as gravity, trim, DPR, presets, background/extend behavior, metadata controls, and animated/PDF/video options are rejected with explicit errors instead of being ignored.
+Unsupported behavior-changing imgproxy options such as trim, presets, background/extend behavior, metadata controls, smart/object-detection crop, text rendering, and animated/PDF/video options are rejected with explicit errors instead of being ignored.
 
 ### Examples
 
 ```text
 /unsigned/w:320/plain/https://example.com/image.png@webp
 /unsigned/rs:fit:600:400/q:82/<base64url-source-url>.jpg
-/unsigned/resize:fill:800:600:0/rot:90/sharpen:1.0/<base64url-source-url>.png
-/unsigned/w:800/wm:0.65:soea:24:24:0.18/wmu:<base64url-watermark-url>/<base64url-source-url>.webp
+/unsigned/resize:fill:800:600:0/g:noea/dpr:2/rot:90/filter:sharpen/<base64url-source-url>.png
+/unsigned/w:800/cb:v2/exp:4102444800/wm:0.65:soea:24:24:0.18/wmu:<base64url-watermark-url>/<base64url-source-url>.webp
 ```
 
 Do not combine `format`/`f` with an output extension unless they name the same format; duplicate semantic output format declarations are rejected.
@@ -169,7 +176,7 @@ Sign the normalized canonical identity:
 Canonical options are emitted as imgproxy-style segments in this order:
 
 ```text
-w,h,rt,rot,filter,f,q,wm,wmu
+w,h,dpr,rt,g,rot,filter,f,q,wm,wmu,cb,exp
 ```
 
 For example, these URLs normalize to the same canonical options:
@@ -182,12 +189,12 @@ For example, these URLs normalize to the same canonical options:
 Canonical options:
 
 ```text
-w:320/rt:fit/rot:0/filter:none/f:webp
+w:320/rt:fit/g:ce/rot:0/filter:none/f:webp
 ```
 
 Use HMAC-SHA-256 with `SIGNING_SECRET`, then encode the signature as base64url without padding. Requests with invalid or missing signatures are rejected before the source image or watermark image is fetched.
 
-Watermark options participate in the canonical identity. Per-request `wmu` values are re-encoded into normalized base64url form and included in signatures and cache keys. Static `WATERMARK_URL` content is not embedded in each canonical identity; use versioned watermark URLs or purge cache when replacing static watermark content.
+Watermark, DPR, gravity, cachebuster, and expiration options participate in the canonical identity. Per-request `wmu` values are re-encoded into normalized base64url form and included in signatures and cache keys. Static `WATERMARK_URL` content is not embedded in each canonical identity; use versioned watermark URLs or purge cache when replacing static watermark content. `cachebuster` and `expires` are identity-only options: they affect signatures and cache keys, but do not alter Photon transformation arguments.
 
 ## Migration from imgproxy
 
@@ -201,17 +208,19 @@ The Worker rejects source and watermark URLs with unsupported protocols, embedde
 
 ## imgproxy compatibility
 
-| Area                                               | Status              | Notes                                                                                                                                  |
-| -------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| URL-driven transforms                              | Supported subset    | Signature, processing options, `plain/` marker, encoded source URL, and output extension shape                                         |
-| Resize                                             | Supported subset    | Width, height, `size`, `resize`, and representable resizing types                                                                      |
-| Crop/fit                                           | Partially supported | Center crop for `resizing_type:fill`; no gravity/smart crop                                                                            |
-| Rotation                                           | Supported           | `0`, `90`, `180`, `270`                                                                                                                |
-| Blur/sharpen                                       | Supported subset    | Maps to Worker filter model                                                                                                            |
-| Output formats                                     | Supported subset    | `png`, `jpg`/`jpeg`, `webp`; quality for lossy formats                                                                                 |
-| HMAC signatures                                    | Worker-specific     | HMAC over this Worker's normalized canonical identity                                                                                  |
-| Edge caching                                       | Supported           | Cloudflare Cache API for successful transformations                                                                                    |
-| Watermarks                                         | Supported subset    | Image watermark overlays via `wm` and optional `wmu`; opacity, anchor position, offsets, and width-relative scale are supported        |
-| Watermark text/shadow/rotation/tiling              | Unsupported         | `wmt`, `wmsh`, rotation, chessboard/repeat tiling, font/Pango behavior, and exact imgproxy Pro text semantics are rejected or deferred |
-| Animated image preservation                        | Unsupported         | MVP treats Photon output as static image data; watermarking animated GIF/WebP inputs does not preserve animation frames                |
-| Gravity, metadata, object detection, video/PDF/SVG | Deferred            | Outside the Worker MVP scope                                                                                                           |
+| Area                                      | Status              | Notes                                                                                                                                  |
+| ----------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| URL-driven transforms                     | Supported subset    | Signature, processing options, `plain/` marker, encoded source URL, and output extension shape                                         |
+| Resize                                    | Supported subset    | Width, height, `size`, `resize`, and representable resizing types                                                                      |
+| Crop/fit                                  | Partially supported | Fill crop uses supported gravity anchors; smart/object-detection crop remains unsupported                                              |
+| DPR                                       | Supported           | `dpr` scales output dimensions before enforcing configured output limits                                                               |
+| Rotation                                  | Supported           | `0`, `90`, `180`, `270`                                                                                                                |
+| Filters                                   | Supported subset    | `filter:none`, `filter:grayscale`, `filter:sepia`, `filter:blur`, `filter:sharpen`, plus direct aliases                                |
+| Output formats                            | Supported subset    | `png`, `jpg`/`jpeg`, `webp`; quality for lossy formats                                                                                 |
+| HMAC signatures                           | Worker-specific     | HMAC over this Worker's normalized canonical identity, including supported identity-only options                                       |
+| Cachebuster / expiration                  | Supported           | `cachebuster`/`cb` varies canonical identity; `expires`/`exp` rejects stale requests before network fetches                            |
+| Edge caching                              | Supported           | Cloudflare Cache API for successful transformations                                                                                    |
+| Watermarks                                | Supported subset    | Image watermark overlays via `wm` and optional `wmu`; opacity, anchor position, offsets, and width-relative scale are supported        |
+| Watermark text/shadow/rotation/tiling     | Unsupported         | `wmt`, `wmsh`, rotation, chessboard/repeat tiling, font/Pango behavior, and exact imgproxy Pro text semantics are rejected or deferred |
+| Animated image preservation               | Unsupported         | MVP treats Photon output as static image data; watermarking animated GIF/WebP inputs does not preserve animation frames                |
+| Metadata, object detection, video/PDF/SVG | Deferred            | Outside the Photon-backed Worker scope                                                                                                 |

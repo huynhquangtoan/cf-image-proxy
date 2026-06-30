@@ -5,6 +5,7 @@ import type {
   CanonicalImageRequest,
   FilterOption,
   FitMode,
+  GravityAnchor,
   OutputFormat,
   TransformOptions,
   WatermarkPosition,
@@ -13,6 +14,17 @@ import type {
 const FIT_VALUES = new Set<FitMode>(["contain", "cover", "fill", "inside"]);
 const FORMAT_VALUES = new Set<OutputFormat>(["png", "jpeg", "webp"]);
 const FILTER_VALUES = new Set<FilterOption>(["none", "grayscale", "sepia", "blur", "sharpen"]);
+const GRAVITY_ANCHORS = new Set<GravityAnchor>([
+  "ce",
+  "no",
+  "so",
+  "ea",
+  "we",
+  "noea",
+  "nowe",
+  "soea",
+  "sowe",
+]);
 const WATERMARK_POSITIONS = new Set<WatermarkPosition>([
   "ce",
   "no",
@@ -42,8 +54,15 @@ const OPTION_ALIASES = new Map([
   ["resize", "rs"],
   ["rt", "rt"],
   ["resizing_type", "rt"],
+  ["g", "g"],
+  ["gravity", "g"],
+  ["dpr", "dpr"],
   ["rot", "rot"],
   ["rotate", "rot"],
+  ["filter", "filter"],
+  ["grayscale", "grayscale"],
+  ["gr", "grayscale"],
+  ["sepia", "sepia"],
   ["blur", "blur"],
   ["bl", "blur"],
   ["sharpen", "sharpen"],
@@ -53,6 +72,10 @@ const OPTION_ALIASES = new Map([
   ["ext", "fmt"],
   ["q", "q"],
   ["quality", "q"],
+  ["cachebuster", "cb"],
+  ["cb", "cb"],
+  ["expires", "exp"],
+  ["exp", "exp"],
   ["wm", "wm"],
   ["watermark", "wm"],
   ["wmu", "wmu"],
@@ -67,8 +90,6 @@ const RESIZE_FIT_ALIASES = new Map<string, FitMode>([
 ]);
 
 const UNSUPPORTED_OPTIONS = new Set([
-  "g",
-  "gravity",
   "crop",
   "c",
   "wmt",
@@ -90,7 +111,6 @@ const UNSUPPORTED_OPTIONS = new Set([
   "el",
   "background",
   "bg",
-  "dpr",
   "zoom",
   "z",
   "preset",
@@ -100,10 +120,6 @@ const UNSUPPORTED_OPTIONS = new Set([
   "metadata",
   "strip_metadata",
   "sm",
-  "cachebuster",
-  "cb",
-  "expires",
-  "exp",
   "resizing_algorithm",
   "ra",
   "auto_rotate",
@@ -118,7 +134,6 @@ const UNSUPPORTED_OPTIONS = new Set([
   "fq",
   "page",
   "pg",
-  "filter",
 ]);
 
 interface ImageRoute {
@@ -170,16 +185,29 @@ export function parseOptions(
     applyOptionToken(token, values);
   }
 
-  const width = parseOptionalDimension(values.get("w"), "width", config.maxOutputWidth);
-  const height = parseOptionalDimension(values.get("h"), "height", config.maxOutputHeight);
+  const dpr = parseDpr(values.get("dpr"));
+  const width = parseOptionalDimension(values.get("w"), "width", config.maxOutputWidth, dpr);
+  const height = parseOptionalDimension(values.get("h"), "height", config.maxOutputHeight, dpr);
   const fit = parseEnum(values.get("fit") ?? "contain", FIT_VALUES, "fit");
+  const gravity = parseEnum(values.get("g") ?? "ce", GRAVITY_ANCHORS, "gravity");
   const rotate = parseRotate(values.get("rot") ?? "0");
   const filter = parseEnum(values.get("filter") ?? "none", FILTER_VALUES, "filter");
   const format = parseEnum(values.get("fmt") ?? "webp", FORMAT_VALUES, "format");
   const quality = parseQuality(values.get("q"), format);
   const watermark = parseWatermarkOptions(values);
+  const cachebuster = parseCachebuster(values.get("cb"));
+  const expires = parseExpires(values.get("exp"));
 
-  if (!width && !height && rotate === 0 && filter === "none" && !watermark) {
+  if (
+    !width &&
+    !height &&
+    dpr === 1 &&
+    rotate === 0 &&
+    filter === "none" &&
+    !watermark &&
+    !cachebuster &&
+    !expires
+  ) {
     throw new ProxyError(
       400,
       "invalid_option",
@@ -190,12 +218,16 @@ export function parseOptions(
   return {
     ...(width ? { width } : {}),
     ...(height ? { height } : {}),
+    ...(dpr !== 1 ? { dpr } : {}),
     fit,
+    gravity,
     rotate,
     filter,
     format,
     ...(quality ? { quality } : {}),
     ...(watermark ? { watermark } : {}),
+    ...(cachebuster ? { cachebuster } : {}),
+    ...(expires ? { expires } : {}),
   };
 }
 
@@ -203,7 +235,9 @@ export function canonicalizeOptions(options: TransformOptions): string {
   const entries = [
     options.width ? `w:${options.width}` : undefined,
     options.height ? `h:${options.height}` : undefined,
+    options.dpr && options.dpr !== 1 ? `dpr:${formatCanonicalNumber(options.dpr)}` : undefined,
     `rt:${canonicalResizeType(options.fit)}`,
+    `g:${options.gravity ?? "ce"}`,
     `rot:${options.rotate}`,
     `filter:${options.filter}`,
     `f:${options.format}`,
@@ -214,6 +248,8 @@ export function canonicalizeOptions(options: TransformOptions): string {
     options.watermark?.sourceMode === "request" && options.watermark.encodedUrl
       ? `wmu:${options.watermark.encodedUrl}`
       : undefined,
+    options.cachebuster ? `cb:${options.cachebuster}` : undefined,
+    options.expires ? `exp:${options.expires}` : undefined,
   ].filter((entry): entry is string => Boolean(entry));
   return entries.join("/");
 }
@@ -347,11 +383,20 @@ function applyOptionToken(token: ParsedToken, values: Map<string, string>): void
     case "rt":
       applyResizingTypeToken(token, values);
       return;
+    case "filter":
+      applyFilterToken(token, values);
+      return;
+    case "grayscale":
+      applyDirectFilterToken(token, values, "grayscale");
+      return;
+    case "sepia":
+      applyDirectFilterToken(token, values, "sepia");
+      return;
     case "blur":
-      applySingleFilterToken(token, values, "blur");
+      applyDirectFilterToken(token, values, "blur");
       return;
     case "sharpen":
-      applySingleFilterToken(token, values, "sharpen");
+      applyDirectFilterToken(token, values, "sharpen");
       return;
     case "fmt":
       applySingleValueToken(token, values, "fmt", normalizeFormat(token.args[0] ?? ""));
@@ -475,17 +520,28 @@ function applyWatermarkUrlToken(token: ParsedToken, values: Map<string, string>)
   setOptionValue(values, "wmu", token.args[0]!, token.rawKey);
 }
 
-function applySingleFilterToken(
+function applyFilterToken(token: ParsedToken, values: Map<string, string>): void {
+  applySingleValueToken(token, values, "filter", token.args[0]?.toLowerCase() ?? "");
+}
+
+function applyDirectFilterToken(
   token: ParsedToken,
   values: Map<string, string>,
   filter: FilterOption,
 ): void {
-  if (token.args.length !== 1 || token.args[0] === "") {
+  if (token.args.length > 1) {
     throw new ProxyError(
       400,
       "invalid_option",
       `Invalid argument count for option: ${token.rawKey}`,
     );
+  }
+  const value = token.args[0] ?? "1";
+  if (!isTruthyImgproxyFlag(value)) {
+    if (value === "0" || value.toLowerCase() === "f" || value.toLowerCase() === "false") {
+      return;
+    }
+    throw new ProxyError(400, "invalid_option", `Invalid value for option: ${token.rawKey}`);
   }
   setOptionValue(values, "filter", filter, token.rawKey);
 }
@@ -642,6 +698,38 @@ function parseWatermarkInteger(value: string, name: string): number {
   return parsed;
 }
 
+function parseDpr(value: string | undefined): number {
+  if (value === undefined) {
+    return 1;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0.1 || parsed > 4) {
+    throw new ProxyError(400, "invalid_option", "dpr must be a number between 0.1 and 4.");
+  }
+  return normalizeNumber(parsed);
+}
+
+function parseCachebuster(value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!/^[A-Za-z0-9._~-]{1,128}$/.test(value)) {
+    throw new ProxyError(400, "invalid_option", "cachebuster must be 1-128 URL-safe characters.");
+  }
+  return value;
+}
+
+function parseExpires(value: string | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new ProxyError(400, "invalid_option", "expires must be a positive Unix timestamp.");
+  }
+  return parsed;
+}
+
 function normalizeNumber(value: number): number {
   return Number(value.toFixed(4));
 }
@@ -654,15 +742,27 @@ function parseOptionalDimension(
   value: string | undefined,
   name: string,
   max: number,
+  dpr: number,
 ): number | undefined {
   if (value === undefined) {
     return undefined;
   }
   const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > max) {
-    throw new ProxyError(400, "invalid_option", `${name} must be an integer between 1 and ${max}.`);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new ProxyError(400, "invalid_option", `${name} must be an integer greater than 0.`);
+  }
+  if (scaleDimension(parsed, dpr) > max) {
+    throw new ProxyError(
+      400,
+      "invalid_option",
+      `${name} multiplied by dpr must be no greater than ${max}.`,
+    );
   }
   return parsed;
+}
+
+function scaleDimension(value: number, dpr: number): number {
+  return Math.max(1, Math.round(value * dpr));
 }
 
 function parseQuality(value: string | undefined, format: OutputFormat): number | undefined {

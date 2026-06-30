@@ -2,8 +2,8 @@ export type SigningMode = "development" | "optional" | "required";
 export type FitMode = "contain" | "cover" | "fill" | "inside";
 export type OutputFormat = "png" | "jpeg" | "webp";
 export type FilterOption = "none" | "grayscale" | "sepia" | "blur" | "sharpen";
-export type WatermarkPosition =
-  "ce" | "no" | "so" | "ea" | "we" | "noea" | "nowe" | "soea" | "sowe";
+export type GravityAnchor = "ce" | "no" | "so" | "ea" | "we" | "noea" | "nowe" | "soea" | "sowe";
+export type WatermarkPosition = GravityAnchor;
 export type WatermarkSourceMode = "static" | "request";
 
 export interface AppConfig {
@@ -34,12 +34,16 @@ export interface WatermarkOptions {
 export interface TransformOptions {
   width?: number;
   height?: number;
+  dpr?: number;
   fit: FitMode;
+  gravity: GravityAnchor;
   rotate: 0 | 90 | 180 | 270;
   filter: FilterOption;
   format: OutputFormat;
   quality?: number;
   watermark?: WatermarkOptions;
+  cachebuster?: string;
+  expires?: number;
 }
 
 export interface CanonicalImageRequest {

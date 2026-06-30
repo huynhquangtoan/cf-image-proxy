@@ -37,6 +37,7 @@ export async function handleImageRequest(
   const imageRequest = parseImageRequest(request, config);
 
   await verifySignature(imageRequest, config);
+  validateExpiration(imageRequest.options.expires);
   validateSourceUrl(imageRequest.sourceUrl, config);
 
   const watermarkUrl = resolveWatermarkUrl(imageRequest.options, config);
@@ -75,6 +76,16 @@ export async function handleImageRequest(
   }
 
   return response;
+}
+
+function validateExpiration(expires: number | undefined): void {
+  if (expires === undefined) {
+    return;
+  }
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (expires <= nowSeconds) {
+    throw new ProxyError(403, "expired_request", "Image request has expired.");
+  }
 }
 
 function resolveWatermarkUrl(options: TransformOptions, config: AppConfig): URL | undefined {

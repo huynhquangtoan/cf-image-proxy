@@ -5,6 +5,7 @@ export type ErrorCode =
   | "invalid_option"
   | "unsupported_option"
   | "invalid_signature"
+  | "expired_request"
   | "missing_secret"
   | "unsafe_source_url"
   | "unsafe_watermark_url"

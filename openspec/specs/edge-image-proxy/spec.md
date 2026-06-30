@@ -35,8 +35,23 @@ The system SHALL canonicalize transformation options, watermark options, waterma
 
 #### Scenario: Invalid option value
 
-- **WHEN** a request contains an invalid dimension, quality, format, rotation, fit value, or watermark value
+- **WHEN** a request contains an invalid dimension, quality, format, rotation, fit value, gravity value, DPR value, filter value, cachebuster value, expiration timestamp, or watermark value
 - **THEN** the system SHALL reject the request with a 4xx validation error
+
+#### Scenario: Equivalent gravity aliases
+
+- **WHEN** two requests contain the same supported gravity anchor using accepted aliases or option orderings
+- **THEN** the system SHALL derive the same canonical transformation identity for signing and caching
+
+#### Scenario: Equivalent filter aliases
+
+- **WHEN** two requests contain the same supported Photon-backed filter using accepted aliases
+- **THEN** the system SHALL derive the same canonical transformation identity for signing and caching
+
+#### Scenario: Distinct identity-only options
+
+- **WHEN** two requests differ by DPR, cachebuster, or expiration value
+- **THEN** the system SHALL derive distinct canonical identities for signing and caching
 
 ### Requirement: Secure source fetching
 
@@ -76,6 +91,21 @@ The system SHALL use `@cf-wasm/photon` or a wrapper around it to perform support
 - **WHEN** a valid request specifies supported width and/or height resize options
 - **THEN** the system SHALL return an image resized according to those options and configured fit behavior
 
+#### Scenario: Fill resize with gravity
+
+- **WHEN** a valid request specifies `resize:fill:<width>:<height>` or `resizing_type:fill` with a supported `gravity` / `g` anchor
+- **THEN** the system SHALL crop the resized image according to the requested gravity anchor using Photon-backed crop behavior
+
+#### Scenario: DPR-scaled transformation
+
+- **WHEN** a valid request specifies width and/or height with an accepted `dpr` value
+- **THEN** the system SHALL transform the image using dimensions multiplied by the DPR value while respecting configured output limits
+
+#### Scenario: Identity-only options do not alter pixels
+
+- **WHEN** a valid request specifies `cachebuster` / `cb` or `expires` / `exp`
+- **THEN** the system SHALL include those values in canonical identity without changing pixel-transforming Photon arguments
+
 #### Scenario: Rotate transformation
 
 - **WHEN** a valid request specifies a supported rotation option
@@ -83,8 +113,8 @@ The system SHALL use `@cf-wasm/photon` or a wrapper around it to perform support
 
 #### Scenario: Filter transformation
 
-- **WHEN** a valid request specifies a supported filter option
-- **THEN** the system SHALL apply the corresponding Photon-backed filter before encoding the response
+- **WHEN** a valid request specifies `filter:none`, `filter:grayscale`, `filter:sepia`, `filter:blur`, `filter:sharpen`, or an equivalent accepted direct alias
+- **THEN** the system SHALL apply the corresponding Photon-backed filter behavior or no-op for `none` before encoding the response
 
 #### Scenario: Watermark transformation
 
@@ -119,9 +149,19 @@ The system SHALL support HMAC-signed URLs and SHALL require valid signatures whe
 - **WHEN** signing enforcement is enabled and a request is missing a signature or contains an invalid signature
 - **THEN** the system SHALL reject the request before fetching the source image or the watermark image
 
+#### Scenario: Future expiration
+
+- **WHEN** a valid request specifies an `expires` / `exp` timestamp in the future
+- **THEN** the system SHALL include the expiration value in the canonical identity and continue request processing
+
+#### Scenario: Expired request
+
+- **WHEN** a request specifies an `expires` / `exp` timestamp that is not in the future
+- **THEN** the system SHALL reject the request before fetching the source image or watermark image
+
 ### Requirement: Edge cache behavior
 
-The system SHALL use deterministic cache keys that include all behavior-changing transformation and watermark inputs, and SHALL emit explicit cache response headers for successful transformed image responses.
+The system SHALL use deterministic cache keys that include all behavior-changing transformation inputs, watermark inputs, and supported identity-only inputs, and SHALL emit explicit cache response headers for successful transformed image responses.
 
 #### Scenario: Cache hit for canonical equivalent request
 
@@ -131,6 +171,11 @@ The system SHALL use deterministic cache keys that include all behavior-changing
 #### Scenario: Distinct cache key for distinct watermark input
 
 - **WHEN** two requests differ by watermark options or per-request watermark URL
+- **THEN** the system SHALL derive different cache keys for the transformed outputs
+
+#### Scenario: Distinct cache key for cachebuster and DPR inputs
+
+- **WHEN** two valid requests differ only by `cachebuster` / `cb` value or DPR value
 - **THEN** the system SHALL derive different cache keys for the transformed outputs
 
 #### Scenario: Error response caching
@@ -159,14 +204,19 @@ The system SHALL provide environment-based configuration for source restrictions
 
 ### Requirement: Compatibility documentation
 
-The system SHALL document which `imgproxy`-inspired features are supported, partially supported, or intentionally unsupported in the Cloudflare Worker implementation, including watermark behavior.
+The system SHALL document which `imgproxy`-inspired features are supported, partially supported, or intentionally unsupported in the Cloudflare Worker implementation, including watermark behavior and Photon-supported option additions.
 
 #### Scenario: Unsupported imgproxy feature lookup
 
-- **WHEN** a developer checks the compatibility documentation for an advanced `imgproxy` feature outside the MVP scope
+- **WHEN** a developer checks the compatibility documentation for an advanced `imgproxy` feature outside the supported Worker and Photon-backed scope
 - **THEN** the documentation SHALL state that the feature is unsupported or deferred and describe the closest supported alternative when one exists
 
 #### Scenario: Watermark compatibility lookup
 
 - **WHEN** a developer checks the compatibility documentation for watermark options
 - **THEN** the documentation SHALL state which watermark options are supported, partially supported, or unsupported and describe any known semantic differences from imgproxy
+
+#### Scenario: Photon-supported option lookup
+
+- **WHEN** a developer checks the compatibility documentation for gravity, DPR, filters, cachebuster, or expiration
+- **THEN** the documentation SHALL state the supported syntax, behavior, and limitations for those options

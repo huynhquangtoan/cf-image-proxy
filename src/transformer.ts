@@ -75,14 +75,16 @@ function resizeAndCropIfNeeded(
   ownedImages.push(resized);
 
   if (options.fit === "cover" && options.width && options.height) {
-    const left = Math.max(0, Math.floor((resized.get_width() - options.width) / 2));
-    const top = Math.max(0, Math.floor((resized.get_height() - options.height) / 2));
+    const targetWidth = scaleDimension(options.width, options.dpr);
+    const targetHeight = scaleDimension(options.height, options.dpr);
+    const left = cropCoordinate(options.gravity, "horizontal", resized.get_width(), targetWidth);
+    const top = cropCoordinate(options.gravity, "vertical", resized.get_height(), targetHeight);
     const cropped = crop(
       resized,
       left,
       top,
-      Math.min(resized.get_width(), left + options.width),
-      Math.min(resized.get_height(), top + options.height),
+      Math.min(resized.get_width(), left + targetWidth),
+      Math.min(resized.get_height(), top + targetHeight),
     );
     ownedImages.push(cropped);
     return cropped;
@@ -96,16 +98,19 @@ function targetDimensions(
   sourceHeight: number,
   options: TransformOptions,
 ): { width: number; height: number } {
+  const targetWidth = options.width ? scaleDimension(options.width, options.dpr) : undefined;
+  const targetHeight = options.height ? scaleDimension(options.height, options.dpr) : undefined;
+
   if (options.fit === "fill") {
     return {
-      width: options.width ?? sourceWidth,
-      height: options.height ?? sourceHeight,
+      width: targetWidth ?? sourceWidth,
+      height: targetHeight ?? sourceHeight,
     };
   }
 
-  if (options.width && options.height) {
-    const widthRatio = options.width / sourceWidth;
-    const heightRatio = options.height / sourceHeight;
+  if (targetWidth && targetHeight) {
+    const widthRatio = targetWidth / sourceWidth;
+    const heightRatio = targetHeight / sourceHeight;
     const ratio =
       options.fit === "cover"
         ? Math.max(widthRatio, heightRatio)
@@ -116,18 +121,47 @@ function targetDimensions(
     };
   }
 
-  if (options.width) {
+  if (targetWidth) {
     return {
-      width: options.width,
-      height: Math.max(1, Math.round((sourceHeight * options.width) / sourceWidth)),
+      width: targetWidth,
+      height: Math.max(1, Math.round((sourceHeight * targetWidth) / sourceWidth)),
     };
   }
 
-  const height = options.height ?? sourceHeight;
+  const height = targetHeight ?? sourceHeight;
   return {
     width: Math.max(1, Math.round((sourceWidth * height) / sourceHeight)),
     height,
   };
+}
+
+function scaleDimension(value: number, dpr = 1): number {
+  return Math.max(1, Math.round(value * dpr));
+}
+
+function cropCoordinate(
+  gravity: TransformOptions["gravity"],
+  axis: "horizontal" | "vertical",
+  resizedSize: number,
+  targetSize: number,
+): number {
+  const overflow = Math.max(0, resizedSize - targetSize);
+  if (axis === "horizontal") {
+    if (gravity === "we" || gravity === "nowe" || gravity === "sowe") {
+      return 0;
+    }
+    if (gravity === "ea" || gravity === "noea" || gravity === "soea") {
+      return overflow;
+    }
+    return Math.floor(overflow / 2);
+  }
+  if (gravity === "no" || gravity === "noea" || gravity === "nowe") {
+    return 0;
+  }
+  if (gravity === "so" || gravity === "soea" || gravity === "sowe") {
+    return overflow;
+  }
+  return Math.floor(overflow / 2);
 }
 
 function applyFilter(image: PhotonImage, filter: TransformOptions["filter"]): void {

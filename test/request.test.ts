@@ -43,12 +43,13 @@ describe("request parsing", () => {
       width: 300,
       height: 200,
       fit: "cover",
+      gravity: "ce",
       rotate: 90,
       filter: "none",
       format: "jpeg",
       quality: 80,
     });
-    expect(parsed.canonicalOptions).toBe("w:300/h:200/rt:fill/rot:90/filter:none/f:jpeg/q:80");
+    expect(parsed.canonicalOptions).toBe("w:300/h:200/rt:fill/g:ce/rot:90/filter:none/f:jpeg/q:80");
   });
 
   it("maps resize shorthand to dimensions and fit mode", () => {
@@ -60,14 +61,14 @@ describe("request parsing", () => {
       fit: "contain",
       format: "webp",
     });
-    expect(parsed.canonicalOptions).toBe("w:320/h:240/rt:fit/rot:0/filter:none/f:webp");
+    expect(parsed.canonicalOptions).toBe("w:320/h:240/rt:fit/g:ce/rot:0/filter:none/f:webp");
   });
 
   it("maps size shorthand without changing resizing type", () => {
     const parsed = parseImageRequest(requestFor("s:320:240/rt:force"), config);
 
     expect(parsed.options).toMatchObject({ width: 320, height: 240, fit: "fill" });
-    expect(parsed.canonicalOptions).toBe("w:320/h:240/rt:force/rot:0/filter:none/f:webp");
+    expect(parsed.canonicalOptions).toBe("w:320/h:240/rt:force/g:ce/rot:0/filter:none/f:webp");
   });
 
   it("canonicalizes equivalent option ordering and aliases", () => {
@@ -75,6 +76,78 @@ describe("request parsing", () => {
     const second = parseImageRequest(requestFor("resizing_type:fill/height:200/width:300"), config);
 
     expect(first.canonicalIdentity).toBe(second.canonicalIdentity);
+  });
+
+  it("parses new supported aliases and canonicalizes them deterministically", () => {
+    const first = parseImageRequest(
+      requestFor(
+        "resize:fill:300:200/gravity:noea/dpr:2/filter:grayscale/cachebuster:v1/expires:4102444800",
+      ),
+      config,
+    );
+    const second = parseImageRequest(
+      requestFor("exp:4102444800/cb:v1/g:noea/filter:grayscale/dpr:2/rs:fill:300:200"),
+      config,
+    );
+
+    expect(first.options).toMatchObject({
+      width: 300,
+      height: 200,
+      dpr: 2,
+      fit: "cover",
+      gravity: "noea",
+      filter: "grayscale",
+      cachebuster: "v1",
+      expires: 4102444800,
+    });
+    expect(first.canonicalOptions).toBe(
+      "w:300/h:200/dpr:2/rt:fill/g:noea/rot:0/filter:grayscale/f:webp/cb:v1/exp:4102444800",
+    );
+    expect(first.canonicalIdentity).toBe(second.canonicalIdentity);
+  });
+
+  it("canonicalizes direct filter aliases to filter names", () => {
+    const grayscale = parseImageRequest(requestFor("w:100/grayscale:1"), config);
+    const sepia = parseImageRequest(requestFor("w:100/sepia:1"), config);
+
+    expect(grayscale.canonicalOptions).toContain("filter:grayscale");
+    expect(sepia.canonicalOptions).toContain("filter:sepia");
+  });
+
+  it("keeps dpr and cachebuster as distinct canonical identity inputs", () => {
+    const base = parseImageRequest(requestFor("w:100/dpr:1"), config);
+    const retina = parseImageRequest(requestFor("w:100/dpr:2"), config);
+    const busted = parseImageRequest(requestFor("w:100/cachebuster:v2"), config);
+
+    expect(base.canonicalIdentity).not.toBe(retina.canonicalIdentity);
+    expect(base.canonicalIdentity).not.toBe(busted.canonicalIdentity);
+  });
+
+  it("rejects invalid new option values", () => {
+    expect(() => parseImageRequest(requestFor("w:100/g:smart"), config)).toThrow(/Invalid gravity/);
+    expect(() => parseImageRequest(requestFor("w:100/dpr:5"), config)).toThrow(/dpr/);
+    expect(() =>
+      parseImageRequest(requestFor("w:100/dpr:2"), { ...config, maxOutputWidth: 150 }),
+    ).toThrow(/multiplied by dpr/);
+    expect(() => parseImageRequest(requestFor("w:100/filter:vignette"), config)).toThrow(
+      /Invalid filter/,
+    );
+    expect(() => parseImageRequest(requestFor("w:100/cachebuster:bad*value"), config)).toThrow(
+      /cachebuster/,
+    );
+    expect(() => parseImageRequest(requestFor("w:100/expires:1.5"), config)).toThrow(/expires/);
+  });
+
+  it("rejects duplicate new semantic options", () => {
+    expect(() => parseImageRequest(requestFor("w:100/gravity:ce/g:no"), config)).toThrow(
+      /Duplicate option/,
+    );
+    expect(() => parseImageRequest(requestFor("w:100/filter:none/grayscale:1"), config)).toThrow(
+      /Duplicate option/,
+    );
+    expect(() => parseImageRequest(requestFor("w:100/cachebuster:v1/cb:v2"), config)).toThrow(
+      /Duplicate option/,
+    );
   });
 
   it("accepts plain source marker URLs with @ extension", () => {
@@ -90,7 +163,7 @@ describe("request parsing", () => {
       base64UrlEncode("https://posterly.9vil.app/feature-graphic.png"),
     );
     expect(parsed.canonicalIdentity).toBe(
-      `w:320/rt:fit/rot:0/filter:none/f:webp/${parsed.encodedSource}`,
+      `w:320/rt:fit/g:ce/rot:0/filter:none/f:webp/${parsed.encodedSource}`,
     );
   });
 
@@ -215,7 +288,14 @@ describe("request parsing", () => {
 
   it("canonicalizes parsed option objects", () => {
     expect(
-      canonicalizeOptions({ width: 120, fit: "inside", rotate: 0, filter: "none", format: "webp" }),
-    ).toBe("w:120/rt:auto/rot:0/filter:none/f:webp");
+      canonicalizeOptions({
+        width: 120,
+        fit: "inside",
+        gravity: "ce",
+        rotate: 0,
+        filter: "none",
+        format: "webp",
+      }),
+    ).toBe("w:120/rt:auto/g:ce/rot:0/filter:none/f:webp");
   });
 });

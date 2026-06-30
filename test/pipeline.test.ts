@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { cacheKeyFor } from "../src/cache";
 import { base64UrlEncode } from "../src/encoding";
 import worker from "../src/index";
 import { handleImageRequest } from "../src/pipeline";
+import { parseImageRequest } from "../src/request";
 import type { SourceImage, TransformOptions, TransformedImage, WatermarkImage } from "../src/types";
 import { executionContext } from "./helpers";
 
@@ -24,6 +26,10 @@ function env(): Env {
 function imageUrl(options = "w:100"): string {
   return `https://proxy.example/unsigned/${options}/${base64UrlEncode("https://images.example/cat.png")}.webp`;
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("pipeline and routing", () => {
   it("returns health without exposing configuration", async () => {
@@ -206,6 +212,68 @@ describe("pipeline and routing", () => {
         { skipCache: true },
       ),
     ).rejects.toThrow(/WATERMARK_URL/);
+  });
+
+  it("rejects expired requests before fetching source or watermark images", async () => {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const fetchImpl = vi.fn(
+      async () => new Response(new Uint8Array([1]), { headers: { "content-type": "image/png" } }),
+    );
+
+    await expect(
+      handleImageRequest(
+        new Request(imageUrl("w:100/wm:1:ce:0:0:0/expires:1704067200")),
+        env(),
+        executionContext(),
+        { fetchImpl, skipCache: true },
+      ),
+    ).rejects.toThrow(/expired/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("continues processing future expiration requests", async () => {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const fetchImpl = vi.fn(
+      async () => new Response(new Uint8Array([1]), { headers: { "content-type": "image/png" } }),
+    );
+
+    const response = await handleImageRequest(
+      new Request(imageUrl("w:100/expires:4102444800")),
+      env(),
+      executionContext(),
+      {
+        fetchImpl,
+        skipCache: true,
+        transformImpl: () => ({ bytes: new Uint8Array([9, 9]), contentType: "image/webp" }),
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("varies cache keys for cachebuster and DPR identity inputs", async () => {
+    const baseRequest = new Request(imageUrl("w:100"));
+    const dprRequest = new Request(imageUrl("w:100/dpr:2"));
+    const bustedRequest = new Request(imageUrl("w:100/cachebuster:v1"));
+    const config = {
+      signingMode: "development" as const,
+      allowedSourceHosts: ["images.example"],
+      allowedWatermarkHosts: ["watermarks.example"],
+      cacheTtlSeconds: 3600,
+      maxInputBytes: 1024,
+      maxOutputWidth: 1000,
+      maxOutputHeight: 1000,
+      maxRedirects: 1,
+      fetchTimeoutMs: 1000,
+    };
+
+    const baseKey = await cacheKeyFor(baseRequest, parseImageRequest(baseRequest, config));
+    const dprKey = await cacheKeyFor(dprRequest, parseImageRequest(dprRequest, config));
+    const bustedKey = await cacheKeyFor(bustedRequest, parseImageRequest(bustedRequest, config));
+
+    expect(dprKey.url).not.toBe(baseKey.url);
+    expect(bustedKey.url).not.toBe(baseKey.url);
   });
 
   it("maps route failures to safe error responses", async () => {

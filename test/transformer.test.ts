@@ -15,6 +15,34 @@ function fixtureImage(): SourceImage {
   };
 }
 
+function verticalFixtureImage(): SourceImage {
+  const image = new PhotonImage(
+    new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255]),
+    1,
+    3,
+  );
+  const bytes = image.get_bytes();
+  image.free();
+  return {
+    bytes,
+    contentType: "image/png",
+    finalUrl: "https://images.example/vertical.png",
+  };
+}
+
+function imageInfo(bytes: Uint8Array): { width: number; height: number; pixels: Uint8Array } {
+  const image = PhotonImage.new_from_byteslice(bytes);
+  try {
+    return {
+      width: image.get_width(),
+      height: image.get_height(),
+      pixels: image.get_raw_pixels(),
+    };
+  } finally {
+    image.free();
+  }
+}
+
 function watermarkImage(): SourceImage {
   const image = new PhotonImage(new Uint8Array([0, 0, 255, 255]), 1, 1);
   const bytes = image.get_bytes();
@@ -28,6 +56,7 @@ function watermarkImage(): SourceImage {
 
 const baseOptions: TransformOptions = {
   fit: "contain",
+  gravity: "ce",
   rotate: 0,
   filter: "none",
   format: "png",
@@ -39,6 +68,46 @@ describe("transformer", () => {
 
     expect(output.contentType).toBe("image/png");
     expect(output.bytes.byteLength).toBeGreaterThan(0);
+  });
+
+  it("applies DPR-scaled output dimensions", () => {
+    const output = transformImage(fixtureImage(), { ...baseOptions, width: 2, dpr: 2 });
+    const decoded = imageInfo(output.bytes);
+
+    expect(decoded.width).toBe(4);
+    expect(decoded.height).toBe(2);
+  });
+
+  it("uses gravity when cropping fill resize output", () => {
+    const north = transformImage(verticalFixtureImage(), {
+      ...baseOptions,
+      width: 1,
+      height: 1,
+      fit: "cover",
+      gravity: "no",
+    });
+    const south = transformImage(verticalFixtureImage(), {
+      ...baseOptions,
+      width: 1,
+      height: 1,
+      fit: "cover",
+      gravity: "so",
+    });
+
+    expect(Array.from(imageInfo(north.bytes).pixels.slice(0, 4))).toEqual([255, 0, 0, 255]);
+    expect(Array.from(imageInfo(south.bytes).pixels.slice(0, 4))).toEqual([0, 0, 255, 255]);
+  });
+
+  it("does not let identity-only options change pixel-transforming behavior", () => {
+    const base = transformImage(fixtureImage(), { ...baseOptions, width: 1 });
+    const identityOnly = transformImage(fixtureImage(), {
+      ...baseOptions,
+      width: 1,
+      cachebuster: "v1",
+      expires: 4102444800,
+    });
+
+    expect(Array.from(identityOnly.bytes)).toEqual(Array.from(base.bytes));
   });
 
   it("applies rotation", () => {
