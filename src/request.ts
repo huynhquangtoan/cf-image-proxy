@@ -141,6 +141,7 @@ interface ImageRoute {
   optionSegments: string[];
   sourcePath: string;
   extension?: string;
+  allowNoTransform?: boolean;
 }
 
 interface ParsedToken {
@@ -155,7 +156,12 @@ export function parseImageRequest(request: Request, config: AppConfig): Canonica
   const decodedSource = decodeSource(route.sourcePath);
   const sourceUrl = parseSourceUrl(decodedSource);
   const encodedSource = base64UrlEncode(sourceUrl.href);
-  const options = parseOptions(route.optionSegments, config, route.extension);
+  const options = parseOptions(
+    route.optionSegments,
+    config,
+    route.extension,
+    route.allowNoTransform,
+  );
   const canonicalOptions = canonicalizeOptions(options);
   const canonicalIdentity = `${canonicalOptions}/${encodedSource}`;
 
@@ -173,6 +179,7 @@ export function parseOptions(
   optionSegments: string[] | string,
   config: AppConfig,
   extension?: string,
+  allowNoTransform = false,
 ): TransformOptions {
   const segments = Array.isArray(optionSegments) ? optionSegments : [optionSegments];
   const values = new Map<string, string>();
@@ -199,6 +206,7 @@ export function parseOptions(
   const expires = parseExpires(values.get("exp"));
 
   if (
+    !allowNoTransform &&
     !width &&
     !height &&
     dpr === 1 &&
@@ -268,11 +276,11 @@ function extractImageRoute(pathname: string): ImageRoute {
   const requestSegments = requestPath.split("/");
   const plainIndex = requestSegments.indexOf("plain");
   if (plainIndex >= 0) {
-    if (plainIndex === 0 || plainIndex === requestSegments.length - 1) {
+    if (plainIndex === requestSegments.length - 1) {
       throw new ProxyError(
         400,
         "invalid_request",
-        "Plain source marker requires processing options and an absolute source URL.",
+        "Plain source marker requires an absolute source URL.",
       );
     }
     const rawSource = requestSegments.slice(plainIndex + 1).join("/");
@@ -281,6 +289,7 @@ function extractImageRoute(pathname: string): ImageRoute {
       signature,
       optionSegments: requestSegments.slice(0, plainIndex),
       sourcePath,
+      allowNoTransform: plainIndex === 0,
       ...(extension ? { extension } : {}),
     };
   }
@@ -345,14 +354,6 @@ function splitEncodedSourceExtension(rawSource: string): {
 }
 
 function parseOptionTokens(segments: string[]): ParsedToken[] {
-  if (segments.length === 0) {
-    throw new ProxyError(
-      400,
-      "invalid_option",
-      "At least one imgproxy processing option must be provided.",
-    );
-  }
-
   return segments.map((segment) => {
     const parts = segment.split(":");
     const rawKey = parts[0]?.toLowerCase() ?? "";

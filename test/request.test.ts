@@ -167,6 +167,27 @@ describe("request parsing", () => {
     );
   });
 
+  it("accepts plain source marker URLs without processing options", () => {
+    const parsed = parseImageRequest(
+      new Request(
+        "https://proxy.example/unsigned/plain/https://posterly.9vil.app/feature-graphic.png",
+      ),
+      config,
+    );
+
+    expect(parsed.sourceUrl.href).toBe("https://posterly.9vil.app/feature-graphic.png");
+    expect(parsed.options).toMatchObject({
+      fit: "contain",
+      gravity: "ce",
+      rotate: 0,
+      filter: "none",
+      format: "webp",
+    });
+    expect(parsed.canonicalIdentity).toBe(
+      `rt:fit/g:ce/rot:0/filter:none/f:webp/${parsed.encodedSource}`,
+    );
+  });
+
   it("accepts encoded source URLs split across path segments", () => {
     const encoded = base64UrlEncode("https://images.example/cat.jpg");
     const split = `${encoded.slice(0, 8)}/${encoded.slice(8, 20)}/${encoded.slice(20)}`;

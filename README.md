@@ -9,6 +9,7 @@ A Worker-native image proxy inspired by `imgproxy`. It accepts deterministic img
 The Worker follows the imgproxy URL shape at the root path: signature, processing options, source URL, and optional output extension.
 
 ```text
+/<signature>/plain/<absolute-source-url>
 /<signature>/<processing-options>/plain/<absolute-source-url>@<extension>
 /<signature>/<processing-options>/<base64url-source-url>.<extension>
 ```
@@ -21,7 +22,7 @@ Processing options are slash-separated path segments with colon-separated argume
 <option-name>:<argument1>:<argument2>:...:<argumentN>
 ```
 
-Option order and supported aliases do not affect signing or cache identity. Encoded source URLs use UTF-8 base64url without padding and may be split across multiple path segments, like imgproxy. Plain source URLs can specify the output extension after `@`; encoded source URLs can specify it after `.`.
+Option order and supported aliases do not affect signing or cache identity. Encoded source URLs use UTF-8 base64url without padding and may be split across multiple path segments, like imgproxy. Plain source URLs can be used without processing options for passthrough output, can specify the output extension after `@`, and encoded source URLs can specify it after `.`.
 
 ### Supported processing options
 
