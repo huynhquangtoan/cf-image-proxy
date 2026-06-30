@@ -181,10 +181,10 @@ describe("request parsing", () => {
       gravity: "ce",
       rotate: 0,
       filter: "none",
-      format: "webp",
+      format: "source",
     });
     expect(parsed.canonicalIdentity).toBe(
-      `rt:fit/g:ce/rot:0/filter:none/f:webp/${parsed.encodedSource}`,
+      `rt:fit/g:ce/rot:0/filter:none/f:source/${parsed.encodedSource}`,
     );
   });
 

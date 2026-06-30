@@ -60,12 +60,11 @@ export async function handleImageRequest(
   const watermark = watermarkUrl
     ? await fetchWatermarkImage(watermarkUrl, config, fetchOptions)
     : undefined;
-  const transformed = (options.transformImpl ?? transformImage)(
-    source,
-    imageRequest.options,
-    watermark,
-  );
-  const response = imageResponse(transformed, config, options.skipCache ? "BYPASS" : "MISS");
+  const output =
+    imageRequest.options.format === "source"
+      ? { bytes: source.bytes, contentType: source.contentType }
+      : (options.transformImpl ?? transformImage)(source, imageRequest.options, watermark);
+  const response = imageResponse(output, config, options.skipCache ? "BYPASS" : "MISS");
 
   if (!options.skipCache) {
     await (options.putCachedResponseImpl ?? putCachedResponse)(

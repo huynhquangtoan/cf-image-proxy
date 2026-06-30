@@ -298,6 +298,12 @@ function clampCoordinate(value: number, size: number): number {
 
 function encodeOutput(image: PhotonImage, options: TransformOptions): Uint8Array {
   switch (options.format) {
+    case "source":
+      throw new ProxyError(
+        400,
+        "invalid_option",
+        "Source output format requires passthrough mode.",
+      );
     case "png":
       return image.get_bytes();
     case "jpeg":
@@ -309,6 +315,12 @@ function encodeOutput(image: PhotonImage, options: TransformOptions): Uint8Array
 
 function contentTypeForFormat(format: TransformOptions["format"]): string {
   switch (format) {
+    case "source":
+      throw new ProxyError(
+        400,
+        "invalid_option",
+        "Source output format requires passthrough mode.",
+      );
     case "png":
       return "image/png";
     case "jpeg":

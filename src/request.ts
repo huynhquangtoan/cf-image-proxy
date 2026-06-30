@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 const FIT_VALUES = new Set<FitMode>(["contain", "cover", "fill", "inside"]);
-const FORMAT_VALUES = new Set<OutputFormat>(["png", "jpeg", "webp"]);
+const FORMAT_VALUES = new Set<OutputFormat>(["source", "png", "jpeg", "webp"]);
 const FILTER_VALUES = new Set<FilterOption>(["none", "grayscale", "sepia", "blur", "sharpen"]);
 const GRAVITY_ANCHORS = new Set<GravityAnchor>([
   "ce",
@@ -199,7 +199,18 @@ export function parseOptions(
   const gravity = parseEnum(values.get("g") ?? "ce", GRAVITY_ANCHORS, "gravity");
   const rotate = parseRotate(values.get("rot") ?? "0");
   const filter = parseEnum(values.get("filter") ?? "none", FILTER_VALUES, "filter");
-  const format = parseEnum(values.get("fmt") ?? "webp", FORMAT_VALUES, "format");
+  const format = parseEnum(
+    values.get("fmt") ?? (allowNoTransform ? "source" : "webp"),
+    FORMAT_VALUES,
+    "format",
+  );
+  if (format === "source" && !allowNoTransform) {
+    throw new ProxyError(
+      400,
+      "invalid_option",
+      "Source output format is only supported for plain source URLs without processing options.",
+    );
+  }
   const quality = parseQuality(values.get("q"), format);
   const watermark = parseWatermarkOptions(values);
   const cachebuster = parseCachebuster(values.get("cb"));

@@ -22,7 +22,7 @@ Processing options are slash-separated path segments with colon-separated argume
 <option-name>:<argument1>:<argument2>:...:<argumentN>
 ```
 
-Option order and supported aliases do not affect signing or cache identity. Encoded source URLs use UTF-8 base64url without padding and may be split across multiple path segments, like imgproxy. Plain source URLs can be used without processing options for passthrough output, can specify the output extension after `@`, and encoded source URLs can specify it after `.`.
+Option order and supported aliases do not affect signing or cache identity. Encoded source URLs use UTF-8 base64url without padding and may be split across multiple path segments, like imgproxy. Plain source URLs can be used without processing options for passthrough output that preserves the original source bytes and content type, can specify the output extension after `@`, and encoded source URLs can specify it after `.`.
 
 ### Supported processing options
 

@@ -1,6 +1,6 @@
 export type SigningMode = "development" | "optional" | "required";
 export type FitMode = "contain" | "cover" | "fill" | "inside";
-export type OutputFormat = "png" | "jpeg" | "webp";
+export type OutputFormat = "source" | "png" | "jpeg" | "webp";
 export type FilterOption = "none" | "grayscale" | "sepia" | "blur" | "sharpen";
 export type GravityAnchor = "ce" | "no" | "so" | "ea" | "we" | "noea" | "nowe" | "soea" | "sowe";
 export type WatermarkPosition = GravityAnchor;

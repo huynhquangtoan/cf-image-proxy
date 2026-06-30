@@ -93,6 +93,29 @@ describe("pipeline and routing", () => {
     expect(response.headers.get("x-image-proxy-cache")).toBe("BYPASS");
   });
 
+  it("returns the original source bytes and content type for plain passthrough URLs", async () => {
+    const sourceBytes = new Uint8Array([1, 2, 3]);
+    const fetchImpl = vi.fn(
+      async () => new Response(sourceBytes, { headers: { "content-type": "image/png" } }),
+    );
+    const transformImpl = vi.fn((): TransformedImage => ({
+      bytes: new Uint8Array([9, 9]),
+      contentType: "image/webp",
+    }));
+
+    const response = await handleImageRequest(
+      new Request("https://proxy.example/unsigned/plain/https://images.example/cat.png"),
+      env(),
+      executionContext(),
+      { fetchImpl, skipCache: true, transformImpl },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(sourceBytes);
+    expect(transformImpl).not.toHaveBeenCalled();
+  });
+
   it("fetches static watermarks after source fetch and passes them to transform", async () => {
     const fetchImpl = vi.fn(
       async () =>
