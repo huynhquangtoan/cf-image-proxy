@@ -14,7 +14,7 @@ The Worker follows the imgproxy URL shape at the root path: signature, processin
 /<signature>/<processing-options>/<base64url-source-url>.<extension>
 ```
 
-Use `unsigned` as the signature only when `SIGNING_MODE=development` or `SIGNING_MODE=optional`.
+Use `unsigned` as the signature only when `SIGNING_MODE=development` or `SIGNING_MODE=optional`. For imgproxy migration compatibility, `unsafe`, `insecure`, and `_` are accepted as unsigned signature aliases in those same non-required modes.
 
 Processing options are slash-separated path segments with colon-separated arguments:
 
@@ -42,7 +42,7 @@ Option order and supported aliases do not affect signing or cache identity. Enco
 | Blur          | `bl`, `blur`           | Any truthy present sigma value maps to the Worker blur filter                                  |
 | Sharpen       | `sh`, `sharpen`        | Any truthy present sigma value maps to the Worker sharpen filter                               |
 | Format        | `f`, `format`, `ext`   | `png`, `jpg`/`jpeg`, `webp`; also accepted as URL extension                                    |
-| Quality       | `q`, `quality`         | Integer from 1 to 100 for `jpeg` and `webp`                                                    |
+| Quality       | `q`, `quality`         | Integer from 1 to 100 for `jpeg`; valid as a JPEG quality-only processing URL                   |
 | Cachebuster   | `cb`, `cachebuster`    | 1-128 URL-safe characters; affects signatures/cache keys without changing pixels               |
 | Expires       | `exp`, `expires`       | Positive Unix timestamp in seconds; expired requests are rejected before network fetches       |
 | Watermark     | `wm`, `watermark`      | `wm:<opacity>:<position>:<x_offset>:<y_offset>:<scale>`; defaults to `1:soea:10:10:0`          |
@@ -105,6 +105,7 @@ Unsupported behavior-changing imgproxy options such as trim, presets, background
 ### Examples
 
 ```text
+/insecure/q:85/<base64url-source-url>.jpg
 /unsigned/w:320/plain/https://example.com/image.png@webp
 /unsigned/rs:fit:600:400/q:82/<base64url-source-url>.jpg
 /unsigned/resize:fill:800:600:0/g:noea/dpr:2/rot:90/filter:sharpen/<base64url-source-url>.png
@@ -199,7 +200,7 @@ Watermark, DPR, gravity, cachebuster, and expiration options participate in the 
 
 ## Migration from imgproxy
 
-For supported options, replace the imgproxy service base URL with this Worker route prefix and keep imgproxy-style processing option segments. This Worker does not implement imgproxy signatures, so generate signatures over this Worker's normalized canonical identity when signing is required.
+For supported options, replace the imgproxy service base URL with this Worker route prefix and keep imgproxy-style processing option segments. Unsigned imgproxy URLs commonly use arbitrary placeholder signatures such as `unsafe` or `_`; this Worker accepts `unsigned`, `unsafe`, `insecure`, and `_` as unsigned aliases only when `SIGNING_MODE` is `development` or `optional`. This Worker does not implement imgproxy signatures, so generate signatures over this Worker's normalized canonical identity when signing is required.
 
 This project accepts imgproxy-style processing options only. Older comma-separated `key_value` URLs are rejected; rewrite them to slash-separated colon syntax before migration.
 

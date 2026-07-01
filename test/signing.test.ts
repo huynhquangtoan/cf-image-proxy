@@ -52,6 +52,27 @@ describe("signing", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("allows common imgproxy unsigned aliases when signing is not required", async () => {
+    const { signingSecret: _signingSecret, ...developmentConfig } = baseConfig;
+
+    for (const alias of ["unsafe", "insecure", "_"]) {
+      await expect(
+        verifySignature(imageRequest(alias), {
+          ...developmentConfig,
+          signingMode: "optional",
+        }),
+      ).resolves.toBeUndefined();
+    }
+  });
+
+  it("does not treat unsigned aliases as valid when signing is required", async () => {
+    for (const alias of ["unsigned", "unsafe", "insecure", "_"]) {
+      await expect(verifySignature(imageRequest(alias), baseConfig)).rejects.toThrow(
+        /signature is invalid/,
+      );
+    }
+  });
+
   it("fails safely when required signing lacks a secret", () => {
     expect(() => loadConfig({ SIGNING_MODE: "required" })).toThrow(/SIGNING_SECRET/);
   });

@@ -117,6 +117,22 @@ describe("transformer", () => {
     expect(output.bytes.byteLength).toBeGreaterThan(0);
   });
 
+  it("applies JPEG quality during output encoding", () => {
+    const lowQuality = transformImage(fixtureImage(), {
+      ...baseOptions,
+      format: "jpeg",
+      quality: 20,
+    });
+    const highQuality = transformImage(fixtureImage(), {
+      ...baseOptions,
+      format: "jpeg",
+      quality: 95,
+    });
+
+    expect(lowQuality.contentType).toBe("image/jpeg");
+    expect(Array.from(lowQuality.bytes)).not.toEqual(Array.from(highQuality.bytes));
+  });
+
   it("applies filters", () => {
     const output = transformImage(fixtureImage(), {
       ...baseOptions,

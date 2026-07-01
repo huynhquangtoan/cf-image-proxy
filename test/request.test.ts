@@ -211,6 +211,36 @@ describe("request parsing", () => {
     expect(parsed.options.format).toBe("png");
   });
 
+  it("accepts imgproxy-style JPEG quality-only delivery URLs", () => {
+    const source = "https://images.example/cat.jpg";
+    const parsed = parseImageRequest(
+      new Request(`https://proxy.example/insecure/q:85/${base64UrlEncode(source)}.jpg`),
+      config,
+    );
+
+    expect(parsed.signature).toBe("insecure");
+    expect(parsed.sourceUrl.href).toBe(source);
+    expect(parsed.options).toMatchObject({ format: "jpeg", quality: 85 });
+    expect(parsed.canonicalOptions).toBe("rt:fit/g:ce/rot:0/filter:none/f:jpeg/q:85");
+  });
+
+  it("rejects WebP quality options because the current encoder cannot apply them", () => {
+    const source = "https://images.example/cat.jpg";
+
+    expect(() =>
+      parseImageRequest(
+        new Request(`https://proxy.example/insecure/q:85/${base64UrlEncode(source)}`),
+        config,
+      ),
+    ).toThrow(/Quality is supported only for jpeg/);
+    expect(() =>
+      parseImageRequest(
+        new Request(`https://proxy.example/insecure/q:85/${base64UrlEncode(source)}.webp`),
+        config,
+      ),
+    ).toThrow(/Quality is supported only for jpeg/);
+  });
+
   it("rejects comma-separated key_value options", () => {
     expect(() => parseImageRequest(requestFor("w_320,fmt_webp"), config)).toThrow(
       /Expected \/<signature>\/<processing-options>\/<source-url>/,

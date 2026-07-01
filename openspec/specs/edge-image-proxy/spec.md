@@ -125,6 +125,11 @@ The system SHALL use `@cf-wasm/photon` or a wrapper around it to perform support
 
 The system SHALL allow clients to request supported output formats and quality settings, and SHALL reject unsupported format or quality combinations.
 
+#### Scenario: Quality-only output
+
+- **WHEN** a valid request specifies only an accepted JPEG quality value and/or output format as processing options
+- **THEN** the system SHALL treat the request as a valid image processing request and return the image encoded with those output controls where supported
+
 #### Scenario: JPEG quality output
 
 - **WHEN** a valid request asks for JPEG output with an accepted quality value
@@ -137,7 +142,12 @@ The system SHALL allow clients to request supported output formats and quality s
 
 ### Requirement: Signed production URLs
 
-The system SHALL support HMAC-signed URLs and SHALL require valid signatures when signing enforcement is enabled.
+The system SHALL support HMAC-signed URLs, SHALL accept documented unsigned signature aliases only when signing enforcement is not required, and SHALL require valid signatures when signing enforcement is enabled.
+
+#### Scenario: Unsigned alias request in non-required signing mode
+
+- **WHEN** signing enforcement is not required and a request uses `unsigned`, `unsafe`, `insecure`, or `_` as the signature segment
+- **THEN** the system SHALL treat the request as an unsigned request and continue processing
 
 #### Scenario: Valid signed request
 

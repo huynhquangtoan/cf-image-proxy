@@ -223,6 +223,8 @@ export function parseOptions(
     dpr === 1 &&
     rotate === 0 &&
     filter === "none" &&
+    format === "webp" &&
+    !quality &&
     !watermark &&
     !cachebuster &&
     !expires
@@ -781,11 +783,11 @@ function parseQuality(value: string | undefined, format: OutputFormat): number |
   if (value === undefined) {
     return undefined;
   }
-  if (format === "png") {
+  if (format !== "jpeg") {
     throw new ProxyError(
       400,
       "unsupported_option",
-      "Quality is supported only for jpeg and webp output.",
+      "Quality is supported only for jpeg output with the current encoder.",
     );
   }
   const parsed = Number(value);

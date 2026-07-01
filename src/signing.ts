@@ -2,15 +2,17 @@ import { bytesToBase64Url } from "./encoding";
 import { ProxyError } from "./errors";
 import type { AppConfig, CanonicalImageRequest } from "./types";
 
+const UNSIGNED_SIGNATURE_ALIASES = new Set(["unsigned", "unsafe", "insecure", "_"]);
+
 export async function verifySignature(
   imageRequest: CanonicalImageRequest,
   config: AppConfig,
 ): Promise<void> {
-  if (config.signingMode === "development" && imageRequest.signature === "unsigned") {
+  if (config.signingMode === "development" && isUnsignedSignatureAlias(imageRequest.signature)) {
     return;
   }
 
-  if (config.signingMode === "optional" && imageRequest.signature === "unsigned") {
+  if (config.signingMode === "optional" && isUnsignedSignatureAlias(imageRequest.signature)) {
     return;
   }
 
@@ -29,6 +31,10 @@ export async function verifySignature(
   if (!timingSafeStringEqual(imageRequest.signature, expected)) {
     throw new ProxyError(403, "invalid_signature", "Image request signature is invalid.");
   }
+}
+
+function isUnsignedSignatureAlias(signature: string): boolean {
+  return UNSIGNED_SIGNATURE_ALIASES.has(signature);
 }
 
 export async function signCanonicalIdentity(
