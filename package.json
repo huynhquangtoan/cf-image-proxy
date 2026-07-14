@@ -15,7 +15,7 @@
     "check": "npm run format:check && npm run typecheck && npm test && npm run deploy:dry-run"
   },
   "dependencies": {
-    "@cf-wasm/photon": "^0.3.6"
+    "@cf-wasm/photon": "^0.3.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260629.1",
